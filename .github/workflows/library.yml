@@ -32,6 +32,7 @@ jobs:
     needs: wanted
     if: needs.wanted.outputs.missing
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
@@ -54,6 +55,8 @@ jobs:
       - run: scripts/build-library.sh "${{ needs.wanted.outputs.version }}" "${{ matrix.target }}" out
       # The tests, on the library before it is published.
       - run: |
+          # Git's Unix tools have a link.exe of their own, which hides Microsoft's.
+          if [ "$RUNNER_OS" = Windows ]; then rm /usr/bin/link.exe; fi
           tar xzf out/*.tar.gz
           MUJOCO_STATIC_DIR=$PWD/mujoco-${{ needs.wanted.outputs.version }}-${{ matrix.target }}/lib cargo test
       - uses: actions/upload-artifact@v7

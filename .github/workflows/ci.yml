@@ -37,7 +37,7 @@ jobs:
           version=$(sed -n '/metadata.mujoco/,$s/^version = "\(.*\)"/\1/p' sys/Cargo.toml)
           curl -fsSL -o google.zip \
             "https://github.com/google-deepmind/mujoco/releases/download/$version/mujoco-$version-windows-x86_64.zip"
-          unzip -q google.zip -d google
+          unzip -q google.zip -d google || [ $? = 1 ] # it warns about backslashes
           MUJOCO_DYNAMIC_DIR=$(dirname "$(find "$PWD/google" -name mujoco.lib)") \
             cargo test --locked --no-run --target x86_64-pc-windows-gnu
 
