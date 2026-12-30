@@ -32,7 +32,7 @@ Static libraries: Linux on x86-64 (with AVX) and arm64, glibc 2.35 or newer; mac
 
 ```toml
 [dependencies]
-mujoco = { git = "https://github.com/timroboticus/mujoco-sys", tag = "v0.1.0" }
+mujoco = { git = "https://github.com/timroboticus/mujoco-sys", tag = "v0.2.0" }
 ```
 
 ```rust
