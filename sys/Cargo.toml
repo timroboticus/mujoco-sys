@@ -9,6 +9,8 @@ links = "mujoco"
 # The one place that says which MuJoCo this is.
 [package.metadata.mujoco]
 version = "4.2.0"
+# Of our static library: raise it when the way it is built changes.
+build = "2"
 
 [build-dependencies]
 sha2 = "0.11"

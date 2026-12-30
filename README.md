@@ -58,7 +58,7 @@ println!("{:?}", data.xpos()[ball]);
 ## A new MuJoCo
 
 Change the version in `sys/Cargo.toml`, on a branch; Renovate proposes it. The `library` workflow builds the libraries,
-publishes them as release `mujoco-VERSION`, and commits their checksums and the new bindings.
+publishes them as release `mujoco-VERSION-BUILD`, and commits their checksums and the new bindings.
 
 ## Development
 
