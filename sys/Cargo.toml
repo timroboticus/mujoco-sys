@@ -1,0 +1,17 @@
+[package]
+name = "mujoco-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Raw bindings to MuJoCo's C API, made from its headers"
+links = "mujoco"
+
+# The one place that says which MuJoCo this is.
+[package.metadata.mujoco]
+version = "4.2.0"
+
+[build-dependencies]
+sha2 = "0.11"
+
+[lints]
+workspace = true

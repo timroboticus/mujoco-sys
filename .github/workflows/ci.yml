@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # library.yml starts it after a commit of its own.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,3 +16,37 @@ jobs:
     with:
       rust: .
       tasks: '["lint", "test"]'
+      macos: true
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+
+  # A Windows program made on Linux, with Google's own library.
+  windows-gnu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          rustup target add x86_64-pc-windows-gnu
+          version=$(sed -n '/metadata.mujoco/,$s/^version = "\(.*\)"/\1/p' sys/Cargo.toml)
+          curl -fsSL -o google.zip \
+            "https://github.com/google-deepmind/mujoco/releases/download/$version/mujoco-$version-windows-x86_64.zip"
+          unzip -q google.zip -d google
+          MUJOCO_DYNAMIC_DIR=$(dirname "$(find "$PWD/google" -name mujoco.lib)") \
+            cargo test --locked --no-run --target x86_64-pc-windows-gnu
+
+  bindings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: bindgen-cli@0.73.2
+      - run: scripts/generate.py --check

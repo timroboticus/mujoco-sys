@@ -1,0 +1,12 @@
+[package]
+name = "mujoco"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MuJoCo's C API for Rust: specs, models, data, contacts and rays"
+
+[dependencies]
+mujoco-sys = { path = "../sys" }
+
+[lints]
+workspace = true

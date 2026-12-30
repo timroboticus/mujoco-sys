@@ -1,4 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>timroboticus/robots//renovate/modules"]
+  "extends": ["github>timroboticus/robots//renovate/modules"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "MuJoCo itself. library.yml then builds it and makes its bindings",
+      "managerFilePatterns": ["sys/Cargo.toml"],
+      "matchStrings": ["\\[package\\.metadata\\.mujoco\\]\\s+version = \"(?<currentValue>.*?)\""],
+      "depNameTemplate": "google-deepmind/mujoco",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [{ "matchPackageNames": ["google-deepmind/mujoco"], "groupName": "MuJoCo" }]
 }

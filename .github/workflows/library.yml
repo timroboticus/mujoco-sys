@@ -1,0 +1,96 @@
+name: library
+
+# Builds the static MuJoCo of the version in sys/Cargo.toml, unless it is there already, publishes it as release
+# mujoco-VERSION, and commits its checksums and the bindings of that version. So a new MuJoCo is one changed line,
+# which Renovate proposes.
+on:
+  push:
+    paths: [sys/Cargo.toml, scripts/build-library.sh, .github/workflows/library.yml]
+
+permissions:
+  contents: read
+
+concurrency: library
+
+jobs:
+  wanted:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      missing: ${{ steps.look.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '/metadata.mujoco/,$s/^version = "\(.*\)"/\1/p' sys/Cargo.toml)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          gh release view "mujoco-$version" >/dev/null 2>&1 || echo "missing=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: wanted
+    if: needs.wanted.outputs.missing
+    strategy:
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+          - { target: aarch64-apple-darwin, runner: macos-15 }
+          - { target: x86_64-pc-windows-msvc, runner: windows-2022 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang lld cmake ninja-build libstdc++-12-dev
+      - if: runner.os == 'macOS'
+        run: brew install ninja
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - run: scripts/build-library.sh "${{ needs.wanted.outputs.version }}" "${{ matrix.target }}" out
+      # The tests, on the library before it is published.
+      - run: |
+          tar xzf out/*.tar.gz
+          MUJOCO_STATIC_DIR=$PWD/mujoco-${{ needs.wanted.outputs.version }}-${{ matrix.target }}/lib cargo test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: out/*.tar.gz
+
+  publish:
+    needs: [wanted, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.wanted.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v7
+        with:
+          path: out
+          merge-multiple: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: bindgen-cli@0.73.2
+      - run: |
+          (cd out && sha256sum *.tar.gz) > sys/SHA256SUMS
+          scripts/generate.py
+          gh release create "mujoco-$VERSION" --target "$GITHUB_SHA" --title "MuJoCo $VERSION, static" --latest=false \
+            --notes "Google's MuJoCo $VERSION as a static library, built by library.yml from its tagged source." out/*.tar.gz
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sys mujoco
+          if ! git diff --cached --quiet; then
+            git commit -m "MuJoCo $VERSION: its library and bindings"
+            git push
+            gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+          fi

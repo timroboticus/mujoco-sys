@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Builds Google's MuJoCo as a static library: build-library.sh VERSION TARGET OUT_DIR
+# Writes OUT_DIR/mujoco-VERSION-TARGET.tar.gz with lib/, include/ and MuJoCo's licences.
+set -euo pipefail
+version=$1 target=$2 out=$(mkdir -p "$3" && cd "$3" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+name=mujoco-$version-$target
+mkdir -p "$work/$name/lib" "$out"
+
+curl -fsSL "https://github.com/google-deepmind/mujoco/archive/refs/tags/$version.tar.gz" | tar xz -C "$work"
+source=$work/mujoco-$version
+flags=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+  -DMUJOCO_BUILD_EXAMPLES=OFF -DMUJOCO_BUILD_SIMULATE=OFF -DMUJOCO_BUILD_TESTS=OFF
+  -DMUJOCO_TEST_PYTHON_UTIL=OFF -DMUJOCO_ENABLE_LTO=OFF)
+case $target in
+  *windows-msvc) ;;
+  *) flags+=(-G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++) ;;
+esac
+cmake -S "$source" -B "$work/build" "${flags[@]}"
+cmake --build "$work/build" --config Release --target mujoco --parallel "${JOBS:-$(nproc 2>/dev/null || echo 4)}"
+
+# Google's build links a shared library, and nothing else. What it is made of makes the static one.
+lib=$work/$name/lib
+cd "$work/build"
+# lodepng is the one dependency that Google doesn't make an archive of.
+mapfile -t objects < <(find . \( -path '*/mujoco.dir/*' -o -path '*/lodepng.dir/*' \) \( -name '*.o' -o -name '*.obj' \))
+mapfile -t parts < <(find . -name '*.a' -o -name '*.lib' ! -name mujoco.lib)
+case $target in
+  *linux*)
+    # One object with the C++ runtime inside and only MuJoCo's functions visible: programs need no C++ library, and
+    # one with another C++ runtime, such as a wheel linked by Zig, can't mix the two up.
+    clang++ -r -nostdlib -o "$work/all.o" "${objects[@]}" -Wl,--start-group "${parts[@]}" \
+      "$(clang++ -print-file-name=libstdc++.a)" "$(clang++ -print-file-name=libgcc_eh.a)" \
+      "$(clang++ -print-file-name=libgcc.a)" -Wl,--end-group
+    nm --defined-only -g "$work/all.o" | awk '$3 ~ /^mj/ {print $3}' | sort -u > "$work/public"
+    objcopy --keep-global-symbols="$work/public" "$work/all.o" "$work/mujoco.o"
+    objcopy --strip-debug "$work/mujoco.o"
+    ar rcs "$lib/libmujoco.a" "$work/mujoco.o"
+    ;;
+  *darwin*)
+    libtool -static -o "$lib/libmujoco.a" "${objects[@]}" "${parts[@]}"
+    ;;
+  *windows-msvc)
+    printf '"%s"\n' "${objects[@]}" "${parts[@]}" > all.txt
+    MSYS_NO_PATHCONV=1 lib.exe /NOLOGO /OUT:all.lib @all.txt
+    mv all.lib "$lib/mujoco.lib"
+    ;;
+esac
+cp -r "$source/include" "$source/LICENSE" "$work/$name/"
+# Only Google's own binaries come with it.
+curl -fsSL "https://github.com/google-deepmind/mujoco/releases/download/$version/mujoco-$version-linux-x86_64.tar.gz" |
+  tar xzO "mujoco-$version/THIRD_PARTY_NOTICES" > "$work/$name/THIRD_PARTY_NOTICES"
+tar czf "$out/$name.tar.gz" -C "$work" "$name"
+echo "$out/$name.tar.gz"
