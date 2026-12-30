@@ -30,8 +30,9 @@ parts=($(find . -name '*.a' -o -name '*.lib' ! -name mujoco.lib ! -name lodepng.
 case $target in
   *linux*)
     # One object with the C++ runtime inside and only MuJoCo's functions visible: programs need no C++ library, and
-    # one with another C++ runtime, such as a wheel linked by Zig, can't mix the two up.
-    clang++ -r -nostdlib -o "$work/all.o" "${objects[@]}" -Wl,--start-group "${parts[@]}" \
+    # one with another C++ runtime, such as a wheel linked by Zig, can't mix the two up. Without groups: of a group that
+    # another C++ library has too, a linker keeps one, and it may drop ours, which only we can refer to.
+    clang++ -r -nostdlib -Wl,--force-group-allocation -o "$work/all.o" "${objects[@]}" -Wl,--start-group "${parts[@]}" \
       "$(clang++ -print-file-name=libstdc++.a)" "$(clang++ -print-file-name=libgcc_eh.a)" \
       "$(clang++ -print-file-name=libgcc.a)" -Wl,--end-group
     nm --defined-only -g "$work/all.o" | awk '$3 ~ /^mj/ {print $3}' | sort -u > "$work/public"
