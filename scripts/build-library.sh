@@ -24,8 +24,9 @@ cmake --build "$work/build" --config Release --target mujoco --parallel "${JOBS:
 lib=$work/$name/lib
 cd "$work/build"
 # lodepng is the one dependency that Google doesn't make an archive of.
-mapfile -t objects < <(find . \( -path '*/mujoco.dir/*' -o -path '*/lodepng.dir/*' \) \( -name '*.o' -o -name '*.obj' \))
-mapfile -t parts < <(find . -name '*.a' -o -name '*.lib' ! -name mujoco.lib ! -name lodepng.lib)
+IFS=$'\n' # the Mac's Bash has no mapfile
+objects=($(find . \( -path '*/mujoco.dir/*' -o -path '*/lodepng.dir/*' \) \( -name '*.o' -o -name '*.obj' \)))
+parts=($(find . -name '*.a' -o -name '*.lib' ! -name mujoco.lib ! -name lodepng.lib))
 case $target in
   *linux*)
     # One object with the C++ runtime inside and only MuJoCo's functions visible: programs need no C++ library, and
