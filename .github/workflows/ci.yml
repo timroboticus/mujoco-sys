@@ -1,0 +1,16 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: timroboticus/robots/.github/workflows/module.yml@v0.1.6
+    with:
+      rust: .
+      tasks: '["lint", "test"]'
