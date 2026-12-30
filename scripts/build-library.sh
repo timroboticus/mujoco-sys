@@ -12,10 +12,12 @@ curl -fsSL "https://github.com/google-deepmind/mujoco/archive/refs/tags/$version
 source=$work/mujoco-$version
 flags=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
   -DMUJOCO_BUILD_EXAMPLES=OFF -DMUJOCO_BUILD_SIMULATE=OFF -DMUJOCO_BUILD_TESTS=OFF
-  -DMUJOCO_TEST_PYTHON_UTIL=OFF -DMUJOCO_ENABLE_LTO=OFF)
+  -DMUJOCO_TEST_PYTHON_UTIL=OFF)
 case $target in
-  *windows-msvc) ;;
-  *) flags+=(-G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++) ;;
+  *linux*) flags+=(-G Ninja -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20
+    -DCMAKE_CXX_FLAGS=-Wno-deprecated-declarations) ;;
+  *darwin*) flags+=(-G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMUJOCO_ENABLE_LTO=OFF) ;;
+  *) flags+=(-DMUJOCO_ENABLE_LTO=OFF) ;;
 esac
 cmake -S "$source" -B "$work/build" "${flags[@]}"
 cmake --build "$work/build" --config Release --target mujoco --parallel "${JOBS:-$(nproc 2>/dev/null || echo 4)}"
@@ -32,10 +34,12 @@ case $target in
     # One object with the C++ runtime inside and only MuJoCo's functions visible: programs need no C++ library, and
     # one with another C++ runtime, such as a wheel linked by Zig, can't mix the two up. Without groups: of a group that
     # another C++ library has too, a linker keeps one, and it may drop ours, which only we can refer to.
-    clang++ -r -nostdlib -Wl,--force-group-allocation -o "$work/all.o" "${objects[@]}" -Wl,--start-group "${parts[@]}" \
-      "$(clang++ -print-file-name=libstdc++.a)" "$(clang++ -print-file-name=libgcc_eh.a)" \
-      "$(clang++ -print-file-name=libgcc.a)" -Wl,--end-group
-    nm --defined-only -g "$work/all.o" | awk '$3 ~ /^mj/ {print $3}' | sort -u > "$work/public"
+    # Optimised as a whole first, with the compiler that Google uses: a step takes a fifth less time.
+    clang++-20 -r -nostdlib -fuse-ld=lld -flto -O3 -o "$work/optimised.o" "${objects[@]}" "${parts[@]}"
+    ld -r --force-group-allocation -o "$work/all.o" "$work/optimised.o" --start-group \
+      "$(clang++-20 -print-file-name=libstdc++.a)" "$(clang++-20 -print-file-name=libgcc_eh.a)" \
+      "$(clang++-20 -print-file-name=libgcc.a)" --end-group
+    nm --defined-only -g "$work/all.o" | awk '$3 ~ /^mj[^.]*$/ {print $3}' | sort -u > "$work/public"
     objcopy --keep-global-symbols="$work/public" "$work/all.o" "$work/mujoco.o"
     objcopy --strip-debug "$work/mujoco.o"
     ar rcs "$lib/libmujoco.a" "$work/mujoco.o"

@@ -31,16 +31,19 @@ fn main() {
     }
 }
 
-fn version() -> String {
+/// MuJoCo's version, and the build of our library of it.
+fn version() -> (String, String) {
     let manifest = fs::read_to_string("Cargo.toml").expect("this crate's manifest");
     let (_, after) = manifest
         .split_once("[package.metadata.mujoco]")
         .expect("MuJoCo's version in the manifest");
-    after.split('"').nth(1).expect("a version").to_owned()
+    let mut quoted = after.split('"').skip(1).step_by(2).map(str::to_owned);
+    let mut next = || quoted.next().expect("a version and a build");
+    (next(), next())
 }
 
 fn download() -> PathBuf {
-    let (version, target) = (version(), env::var("TARGET").unwrap());
+    let ((version, build), target) = (version(), env::var("TARGET").unwrap());
     let name = format!("mujoco-{version}-{target}");
     let file = format!("{name}.tar.gz");
     let sum = SUMS
@@ -56,7 +59,7 @@ fn download() -> PathBuf {
     let (archive, lib) = (out.join(&file), out.join(&name).join("lib"));
     if !archive.exists() || sha256(&archive) != sum {
         let url = format!(
-            "https://github.com/timroboticus/mujoco-sys/releases/download/mujoco-{version}/{file}"
+            "https://github.com/timroboticus/mujoco-sys/releases/download/mujoco-{version}-{build}/{file}"
         );
         run(Command::new("curl")
             .args([
